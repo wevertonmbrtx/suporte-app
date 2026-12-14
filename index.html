@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perguntas das Lojas</title>
+<style>
+:root{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}}
+:root[data-theme=dark]{--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}
+:root[data-theme=light]{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 14px 96px}h1{font-size:21px;margin:0 0 10px}
+input,textarea,button,select{font:inherit;color:inherit}
+input,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:42px}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}button.del{color:var(--del)}
+button:disabled{opacity:.5}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0}#chips button{white-space:nowrap;border-radius:99px}
+#chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#status{color:var(--mute);font-size:14px;margin:2px 0 8px}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--mute)}.q{font-weight:600;margin:4px 0;white-space:pre-wrap}.a{white-space:pre-wrap;margin:0}
+.pend{color:var(--warn);font-weight:600}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+#novo{position:fixed;right:16px;bottom:18px;box-shadow:0 4px 14px #0004;padding:13px 20px}
+.tela{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:16px 14px 40px}.tela[hidden]{display:none}
+.tela form{max-width:640px;margin:0 auto}label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+</style></head><body>
+<main>
+<h1>Perguntas das Lojas</h1>
+<input id="busca" type="search" placeholder="Buscar em tudo..." aria-label="Buscar">
+<div id="chips"></div>
+<div id="status">Carregando...</div>
+<div id="lista"></div>
+<div class="row"><button type="button" id="atualiza">Atualizar</button><button type="button" id="config">Configurar</button></div>
+</main>
+<button id="novo" class="pri" disabled>+ Novo</button>
+<div id="form" class="tela" hidden><form>
+<h1 id="ftit">Novo registro</h1>
+<label for="loja">Loja</label><input id="loja" list="lojas" required maxlength="80" autocomplete="off"><datalist id="lojas"></datalist>
+<label for="perg">Pergunta</label><textarea id="perg" rows="4" required maxlength="5000"></textarea>
+<label for="resp">Resposta (vazio = pendente)</label><textarea id="resp" rows="7" maxlength="20000"></textarea>
+<div id="erro" class="pend"></div>
+<div class="row"><button type="button" id="cancela">Cancelar</button><button class="pri" id="salva">Salvar</button></div>
+</form></div>
+<div id="cfg" class="tela" hidden><form id="fcfg">
+<h1>Conectar ao GitHub</h1>
+<label for="repo">Repositório privado dos dados (usuario/repo)</label><input id="repo" required placeholder="usuario/suporte-dados" autocapitalize="off" autocomplete="off">
+<label for="token">Token (fine-grained, só para esse repositório)</label><input id="token" type="password" required autocomplete="off">
+<div id="ecfg" class="pend"></div>
+<div class="row"><button type="button" id="sair" class="del">Sair deste aparelho</button><button type="button" id="fecha">Fechar</button><button class="pri">Conectar</button></div>
+</form></div>
+<script>
+const $=id=>document.getElementById(id);
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+let itens=[],loja='',edit=null,apagar=null;
+function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function btn(txt,fn,cls){const b=el('button',txt,cls);b.type='button';b.onclick=fn;return b}
+function lojas(){const m=new Map();itens.forEach(i=>m.set(norm(i.loja),i.loja));return [...m.values()].sort((a,b)=>a.localeCompare(b,'pt'))}
+function render(){
+  const ls=lojas();if(loja&&!ls.some(l=>norm(l)===loja))loja='';
+  $('chips').replaceChildren(...['',...ls].map(l=>{const b=btn(l||'Todas',()=>{loja=norm(l);render()});b.setAttribute('aria-pressed',norm(l)===loja);return b}));
+  $('lojas').replaceChildren(...ls.map(l=>{const o=el('option');o.value=l;return o}));
+  const termos=norm($('busca').value).split(/\s+/).filter(Boolean);
+  const vis=itens.filter(i=>(!loja||norm(i.loja)===loja)&&termos.every(t=>norm(i.loja+' '+i.pergunta+' '+i.resposta).includes(t))).sort((a,b)=>b.criado-a.criado);
+  $('status').textContent=!itens.length?'Nenhum registro ainda. Toque em "+ Novo".':vis.length?vis.length+(vis.length>1?' registros':' registro'):'Nada encontrado.';
+  $('lista').replaceChildren(...vis.map(i=>{
+    const a=el('article');
+    a.append(el('div',i.loja+' · '+new Date(i.criado).toLocaleDateString('pt-BR'),'meta'),el('div',i.pergunta,'q'),i.resposta?el('p',i.resposta,'a'):el('p','Resposta pendente','a pend'));
+    const r=el('div',null,'row');
+    if(apagar===i.id)r.append(el('span','Apagar de vez?'),btn('Não',()=>{apagar=null;render()}),btn('Sim, apagar',async()=>{apagar=null;try{await gravar(l=>l.filter(x=>x.id!==i.id),'Apaga registro');render()}catch(e){$('status').textContent='Não consegui apagar. '+e.message}},'del'));
+    else r.append(btn('Apagar',()=>{apagar=i.id;render()},'del'),btn('Editar',()=>abrir(i)));
+    a.append(r);return a}));
+}
+function abrir(i){edit=i||null;$('ftit').textContent=i?'Editar registro':'Novo registro';$('erro').textContent='';
+  $('loja').value=i?i.loja:(lojas().find(l=>norm(l)===loja)||'');$('perg').value=i?i.pergunta:'';$('resp').value=i?i.resposta:'';$('form').hidden=false}
+$('novo').onclick=()=>abrir();
+$('cancela').onclick=()=>$('form').hidden=true;
+$('busca').oninput=render;
+$('form').querySelector('form').onsubmit=async e=>{
+  e.preventDefault();
+  let l=$('loja').value.trim();const p=$('perg').value.trim();
+  if(!l||!p){$('erro').textContent='Preencha loja e pergunta.';return}
+  l=lojas().find(x=>norm(x)===norm(l))||l;
+  $('salva').disabled=true;
+  try{const r={id:edit?edit.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),loja:l,pergunta:p,resposta:$('resp').value.trim(),criado:edit?edit.criado:Date.now()};
+    await gravar(a=>[...a.filter(x=>x.id!==r.id),r],edit?'Edita registro':'Novo registro');$('form').hidden=true;render()}
+  catch(x){$('erro').textContent='Não consegui salvar. '+x.message}
+  $('salva').disabled=false;
+};
+const CHAVE='suporte-cfg';
+let cfg=null;try{cfg=JSON.parse(localStorage.getItem(CHAVE))}catch(e){}
+async function api(c,path,opt={}){
+  let r;
+  try{r=await fetch('https://api.github.com/repos/'+c.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'}})}
+  catch(e){throw new Error('Sem conexão.')}
+  return r;
+}
+const falha=r=>{const e=new Error(r.status===401?'Token inválido ou vencido.':r.status===403?'Sem permissão no repositório.':r.status===404?'Repositório não encontrado.':'Erro '+r.status+' do GitHub.');e.status=r.status;return e};
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const enc=t=>{let b='';for(const x of new TextEncoder().encode(t))b+=String.fromCharCode(x);return btoa(b)};
+async function ler(c){
+  const r=await api(c,'/contents/dados.json');
+  if(r.status===404){const rp=await api(c,'');if(!rp.ok)throw falha(rp);return{lista:[],sha:null}}
+  if(!r.ok)throw falha(r);
+  const j=await r.json();let b=j.content;
+  if(!b&&j.size){const g=await api(c,'/git/blobs/'+j.sha);if(!g.ok)throw falha(g);b=(await g.json()).content}
+  const lista=JSON.parse(dec(b||'')||'[]');
+  if(!Array.isArray(lista))throw new Error('dados.json está em formato inesperado.');
+  return{lista,sha:j.sha};
+}
+// relê antes de gravar, para não apagar o que foi salvo em outro aparelho
+async function gravar(muda,msg){
+  for(let n=0;n<3;n++){
+    const {lista,sha}=await ler(cfg),nova=muda(lista);
+    const r=await api(cfg,'/contents/dados.json',{method:'PUT',body:JSON.stringify({message:msg,content:enc(JSON.stringify(nova,null,1)),...(sha?{sha}:{})})});
+    if(r.ok){itens=nova;return}
+    if(r.status!==409&&r.status!==422)throw falha(r);
+  }
+  throw new Error('Conflito ao salvar. Tente de novo.');
+}
+function telaCfg(msg){$('repo').value=cfg?cfg.repo:'';$('token').value=cfg?cfg.token:'';$('ecfg').textContent=msg||'';$('cfg').hidden=false}
+async function carregar(){
+  if(!cfg){$('status').textContent='Toque em "Configurar" para conectar.';telaCfg();return}
+  $('status').textContent='Carregando...';
+  try{itens=(await ler(cfg)).lista;$('novo').disabled=false;render()}
+  catch(e){$('status').textContent=e.message;if(e.status===401)telaCfg(e.message)}
+}
+$('config').onclick=()=>telaCfg();
+$('fecha').onclick=()=>$('cfg').hidden=true;
+$('atualiza').onclick=carregar;
+$('sair').onclick=()=>{try{localStorage.removeItem(CHAVE)}catch(e){}location.reload()};
+$('fcfg').onsubmit=async e=>{
+  e.preventDefault();
+  const c={repo:$('repo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/(\.git)?\/?$/,''),token:$('token').value.trim()};
+  if(!/^[\w.-]+\/[\w.-]+$/.test(c.repo)){$('ecfg').textContent='Use o formato usuario/repositorio.';return}
+  $('ecfg').textContent='Conectando...';
+  try{
+    const r=await api(c,'');if(!r.ok)throw falha(r);
+    if(!(await r.json()).private)throw new Error('Esse repositório é público. Use um privado.');
+    await ler(c);cfg=c;try{localStorage.setItem(CHAVE,JSON.stringify(c))}catch(x){}
+    $('cfg').hidden=true;carregar();
+  }catch(x){$('ecfg').textContent=x.message}
+};
+carregar();
+</script></body></html>
