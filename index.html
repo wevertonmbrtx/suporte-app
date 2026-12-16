@@ -173,12 +173,33 @@ async function ler(c){
   if(!Array.isArray(lista))throw new Error('dados.json está em formato inesperado.');
   return{lista,sha:j.sha};
 }
-// Os chamados vêm do CRM do computador (crm/online.py); aqui só se lê, nunca se grava.
+// Formato enxuto (v2) de crm/online.py, codificar(): cada chamado é uma lista, os nomes
+// ficam em "n" e as horas são minutos desde 01/01/2026 (contados em UTC para o fuso do
+// celular não mexer na hora). Volta aqui ao formato de antes, que o resto da página usa.
+const SITUACOES=['ABERTO','PENDENTE','FINALIZADO'],INICIO=Date.UTC(2026,0,1),dois=n=>String(n).padStart(2,'0');
+function horaV2(m){
+  if(typeof m!=='number')return m==null?null:String(m);
+  const d=new Date(INICIO+m*60000);
+  return d.getUTCFullYear()+'-'+dois(d.getUTCMonth()+1)+'-'+dois(d.getUTCDate())+' '+dois(d.getUTCHours())+':'+dois(d.getUTCMinutes())+':00';
+}
+function abrirChamado(x,n){
+  const nome=v=>typeof v==='number'?(n[v]==null?'':n[v]):(v==null?'':String(v));
+  const base=typeof x[7]==='number'?x[7]:0,depois=v=>typeof v==='number'?base+v:v;
+  return{numero:typeof x[0]==='number'?'RV'+String(x[0]).padStart(12,'0'):String(x[0]==null?'':x[0]),
+    status:typeof x[1]==='number'?SITUACOES[x[1]]:x[1],cliente:nome(x[2]),contato:nome(x[3]),
+    titulo:x[4]==null?'':x[4],observacoes:x[5]==null?'':x[5],prioridade:x[6]==null?null:x[6],
+    data_req:horaV2(x[7]),data_ini:horaV2(depois(x[8])),data_fim:horaV2(depois(x[9]))};
+}
+// Os chamados vêm do CRM do computador (crm/online.py), no ramo "chamados"; aqui só se
+// lê, nunca se grava. Sem o ramo, lê o chamados.json do main, onde o CRM gravava antes.
 async function lerChamados(c){
-  const r=await api(c,'/contents/chamados.json',{},'application/vnd.github.raw+json');
+  const cru='application/vnd.github.raw+json';
+  let r=await api(c,'/contents/chamados.json?ref=chamados',{},cru);
+  if(r.status===404)r=await api(c,'/contents/chamados.json',{},cru);
   if(r.status===404)return null;
   if(!r.ok)throw falha(r);
   const j=JSON.parse((await r.text())||'{}');
+  if(j&&j.v===2&&Array.isArray(j.c))return{gerado:j.g||'',chamados:j.c.map(x=>abrirChamado(Array.isArray(x)?x:[],Array.isArray(j.n)?j.n:[]))};
   if(!j||!Array.isArray(j.chamados))throw new Error('chamados.json está em formato inesperado.');
   return j;
 }
