@@ -3,10 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CRM</title>
 <style>
-:root{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
+:root{color-scheme:light dark;--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}}
-:root[data-theme=dark]{--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}
-:root[data-theme=light]{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 main{max-width:640px;margin:0 auto;padding:16px 14px 96px}h1{font-size:21px;margin:0 0 10px}
 input,textarea,button,select{font:inherit;color:inherit}
@@ -16,10 +16,20 @@ button.pri{background:var(--acc);border-color:var(--acc);color:var(--on);font-we
 button:disabled{opacity:.5}
 #abas{display:flex;gap:8px;margin:0 0 10px}#abas button{flex:1;font-weight:600}
 #abas button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
-#chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0}#chips button{white-space:nowrap;border-radius:99px}
-#chips button[aria-pressed=true],#filtros button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#filtros{display:flex;gap:6px;margin:0 0 8px}#filtros[hidden]{display:none}
-#filtros button{flex:1;min-height:36px;padding:6px 8px;font-size:14px}
+/* Lojas: uma linha que rola de lado, sem barra; a borda some em degradê onde há mais */
+#chips{position:relative;display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none;overscroll-behavior-x:contain}
+#chips::-webkit-scrollbar{display:none}
+#chips.dir{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent)}
+#chips.esq{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 48px),transparent)}
+#chips.esq.dir{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+#chips button{flex:none;white-space:nowrap;border-radius:99px;min-height:36px;padding:6px 14px;font-size:15px}
+#chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+@media (hover:hover){#chips button:not([aria-pressed=true]):hover,#filtros button:not([aria-pressed=true]):hover{border-color:var(--mute);color:var(--ink)}}
+/* Situação: um controle só, com três opções */
+#filtros{display:flex;gap:2px;padding:3px;margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+#filtros[hidden]{display:none}
+#filtros button{flex:1;min-height:34px;padding:5px 8px;font-size:14px;border:1px solid transparent;background:none;border-radius:9px;color:var(--mute)}
+#filtros button[aria-pressed=true]{background:var(--bg);border-color:var(--line);color:var(--ink);font-weight:600}
 #status{color:var(--mute);font-size:14px;margin:2px 0 8px}
 article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
 article.fin{opacity:.75}
@@ -87,9 +97,29 @@ function lojas(){
   return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt'));
 }
 function irPara(nova,k,f){aba=nova;if(k!=null)loja=k;if(f)filtro=f;apagar=null;try{localStorage.setItem('crm-aba',aba)}catch(e){}render();window.scrollTo(0,0)}
+// A fileira de lojas: a loja escolhida fica à vista e as bordas indicam se há mais
+// para os lados (o degradê do CSS). Rodinha do mouse em cima dela rola de lado.
+function bordasLojas(){const c=$('chips');c.classList.toggle('esq',c.scrollLeft>2);c.classList.toggle('dir',c.scrollLeft+c.clientWidth<c.scrollWidth-2)}
+function mostrarLoja(){
+  const c=$('chips'),b=c.querySelector('[aria-pressed=true]'),folga=48;
+  if(b){if(b.offsetLeft-folga<c.scrollLeft)c.scrollLeft=b.offsetLeft-folga;
+    else if(b.offsetLeft+b.offsetWidth+folga>c.scrollLeft+c.clientWidth)c.scrollLeft=b.offsetLeft+b.offsetWidth+folga-c.clientWidth}
+  bordasLojas();
+}
+$('chips').addEventListener('scroll',bordasLojas,{passive:true});
+window.addEventListener('resize',bordasLojas);
+$('chips').addEventListener('wheel',e=>{
+  const c=$('chips'),d=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:0;
+  if(!d||e.ctrlKey)return;
+  const fim=c.scrollWidth-c.clientWidth;
+  if((d<0&&c.scrollLeft<=0)||(d>0&&c.scrollLeft>=fim-1))return; // na ponta: deixa a página rolar
+  c.scrollLeft+=d*(e.deltaMode===1?32:1);e.preventDefault();
+},{passive:false});
 function render(){
   const ls=lojas();if(loja&&!ls.some(([k])=>k===loja))loja='';
-  $('chips').replaceChildren(...[['','Todas'],...ls].map(([k,n])=>{const b=btn(n,()=>{loja=k;render()});b.setAttribute('aria-pressed',k===loja);return b}));
+  const ch=$('chips'),x=ch.scrollLeft;
+  ch.replaceChildren(...[['','Todas'],...ls].map(([k,n])=>{const b=btn(n,()=>{loja=k;render()});b.setAttribute('aria-pressed',k===loja);return b}));
+  ch.scrollLeft=x;mostrarLoja();
   $('lojas').replaceChildren(...ls.map(([,n])=>{const o=el('option');o.value=n;return o}));
   $('aba-perguntas').setAttribute('aria-selected',aba==='perguntas');$('aba-chamados').setAttribute('aria-selected',aba==='chamados');
   $('novo').hidden=aba!=='perguntas';$('filtros').hidden=aba!=='chamados';
