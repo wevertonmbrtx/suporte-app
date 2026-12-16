@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Perguntas das Lojas</title>
+<title>CRM</title>
 <style>
 :root{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mute:#66706b;--line:#dde1de;--acc:#0f6b4f;--on:#fff;--warn:#9a5b00;--del:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#111513;--card:#1b211e;--ink:#e8ede9;--mute:#9aa5a0;--line:#2e3733;--acc:#5cc7a0;--on:#06241a;--warn:#f0b45a;--del:#ff8a80}}
@@ -14,21 +14,32 @@ input,textarea{width:100%;background:var(--card);border:1px solid var(--line);bo
 button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:42px}
 button.pri{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}button.del{color:var(--del)}
 button:disabled{opacity:.5}
+#abas{display:flex;gap:8px;margin:0 0 10px}#abas button{flex:1;font-weight:600}
+#abas button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
 #chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0}#chips button{white-space:nowrap;border-radius:99px}
-#chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#chips button[aria-pressed=true],#filtros button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#filtros{display:flex;gap:6px;margin:0 0 8px}#filtros[hidden]{display:none}
+#filtros button{flex:1;min-height:36px;padding:6px 8px;font-size:14px}
 #status{color:var(--mute);font-size:14px;margin:2px 0 8px}
 article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+article.fin{opacity:.75}
 .meta{font-size:13px;color:var(--mute)}.q{font-weight:600;margin:4px 0;white-space:pre-wrap}.a{white-space:pre-wrap;margin:0}
 .pend{color:var(--warn);font-weight:600}
+.st{font-weight:600}.st-ABERTO{color:var(--acc)}.st-PENDENTE{color:var(--warn)}
+.obs{white-space:pre-wrap;margin:6px 0 0}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.row.esq{justify-content:flex-start;margin-top:6px}
+button.link{border:0;background:none;color:var(--acc);padding:4px 0;min-height:32px;text-decoration:underline}
 #novo{position:fixed;right:16px;bottom:18px;box-shadow:0 4px 14px #0004;padding:13px 20px}
 .tela{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:16px 14px 40px}.tela[hidden]{display:none}
 .tela form{max-width:640px;margin:0 auto}label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 </style></head><body>
 <main>
-<h1>Perguntas das Lojas</h1>
+<h1>CRM</h1>
+<div id="abas" role="tablist"><button type="button" role="tab" id="aba-perguntas">Perguntas</button><button type="button" role="tab" id="aba-chamados">Chamados</button></div>
 <input id="busca" type="search" placeholder="Buscar em tudo..." aria-label="Buscar">
 <div id="chips"></div>
+<div id="filtros" hidden><button type="button" data-f="aberto">Em aberto</button><button type="button" data-f="finalizado">Finalizados</button><button type="button" data-f="todos">Todos</button></div>
 <div id="status">Carregando...</div>
 <div id="lista"></div>
 <div class="row"><button type="button" id="atualiza">Atualizar</button><button type="button" id="config">Configurar</button></div>
@@ -52,35 +63,89 @@ article{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 <script>
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
-let itens=[],loja='',edit=null,apagar=null;
+// A loja é comparada como no CRM do computador (crm/logica.py): sem acento, sem o (C) e sem LTDA/ME.
+const SUFIXOS=new Set(['ltda','me','mei','epp','eireli','sa','ss','cia']);
+function chave(s){
+  const t=String(s||'').replace(/\(\s*c\s*\)|©/gi,' ').normalize('NFKD').replace(/[^\x00-\x7f]/g,'').toLowerCase();
+  return (t.match(/[a-z0-9]+/g)||[]).filter(p=>!SUFIXOS.has(p)).join(' ')||norm(s);
+}
+const STATUS={ABERTO:'Em atendimento',PENDENTE:'Falta finalizar',FINALIZADO:'Finalizado'};
+const ORDEM={PENDENTE:0,ABERTO:1,FINALIZADO:2};
+// "2026-12-16 13:52:00" pelo texto: new Date() nesse formato falha no Safari do iPhone.
+function quando(s){const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s||'');return m?m[3]+'/'+m[2]+'/'+m[1]+' '+m[4]+':'+m[5]:String(s||'')}
+let itens=[],chamados=null,gerado='',erroP='',erroCh='',loja='',edit=null,apagar=null,filtro='todos',aba='perguntas';
+try{if(localStorage.getItem('crm-aba')==='chamados')aba='chamados'}catch(e){}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
 function btn(txt,fn,cls){const b=el('button',txt,cls);b.type='button';b.onclick=fn;return b}
-function lojas(){const m=new Map();itens.forEach(i=>m.set(norm(i.loja),i.loja));return [...m.values()].sort((a,b)=>a.localeCompare(b,'pt'))}
+function contar(lista,f){const m=new Map();lista.forEach(x=>{const k=f(x);m.set(k,(m.get(k)||0)+1)});return m}
+function plural(n,um,varios){return n+' '+(n>1?varios:um)}
+// Lojas das perguntas e clientes dos chamados, juntos: [chave, nome como aparece].
+function lojas(){
+  const m=new Map();
+  itens.forEach(i=>{const k=chave(i.loja);if(!m.has(k))m.set(k,i.loja)});
+  (chamados||[]).forEach(c=>{if(!c.cliente)return;const k=chave(c.cliente);if(!m.has(k))m.set(k,c.cliente)});
+  return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt'));
+}
+function irPara(nova,k,f){aba=nova;if(k!=null)loja=k;if(f)filtro=f;apagar=null;try{localStorage.setItem('crm-aba',aba)}catch(e){}render();window.scrollTo(0,0)}
 function render(){
-  const ls=lojas();if(loja&&!ls.some(l=>norm(l)===loja))loja='';
-  $('chips').replaceChildren(...['',...ls].map(l=>{const b=btn(l||'Todas',()=>{loja=norm(l);render()});b.setAttribute('aria-pressed',norm(l)===loja);return b}));
-  $('lojas').replaceChildren(...ls.map(l=>{const o=el('option');o.value=l;return o}));
+  const ls=lojas();if(loja&&!ls.some(([k])=>k===loja))loja='';
+  $('chips').replaceChildren(...[['','Todas'],...ls].map(([k,n])=>{const b=btn(n,()=>{loja=k;render()});b.setAttribute('aria-pressed',k===loja);return b}));
+  $('lojas').replaceChildren(...ls.map(([,n])=>{const o=el('option');o.value=n;return o}));
+  $('aba-perguntas').setAttribute('aria-selected',aba==='perguntas');$('aba-chamados').setAttribute('aria-selected',aba==='chamados');
+  $('novo').hidden=aba!=='perguntas';$('filtros').hidden=aba!=='chamados';
+  $('filtros').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filtro));
   const termos=norm($('busca').value).split(/\s+/).filter(Boolean);
-  const vis=itens.filter(i=>(!loja||norm(i.loja)===loja)&&termos.every(t=>norm(i.loja+' '+i.pergunta+' '+i.resposta).includes(t))).sort((a,b)=>b.criado-a.criado);
-  $('status').textContent=!itens.length?'Nenhum registro ainda. Toque em "+ Novo".':vis.length?vis.length+(vis.length>1?' registros':' registro'):'Nada encontrado.';
+  if(aba==='perguntas')renderPerguntas(termos);else renderChamados(termos);
+}
+function renderPerguntas(termos){
+  const chPorLoja=contar(chamados||[],c=>chave(c.cliente));
+  const vis=itens.filter(i=>(!loja||chave(i.loja)===loja)&&termos.every(t=>norm(i.loja+' '+i.pergunta+' '+i.resposta).includes(t))).sort((a,b)=>b.criado-a.criado);
+  $('status').textContent=erroP||(!itens.length?'Nenhum registro ainda. Toque em "+ Novo".':vis.length?plural(vis.length,'registro','registros'):'Nada encontrado.');
   $('lista').replaceChildren(...vis.map(i=>{
     const a=el('article');
     a.append(el('div',i.loja+' · '+new Date(i.criado).toLocaleDateString('pt-BR'),'meta'),el('div',i.pergunta,'q'),i.resposta?el('p',i.resposta,'a'):el('p','Resposta pendente','a pend'));
+    const k=chave(i.loja),n=chPorLoja.get(k)||0;
+    if(n){const l=el('div',null,'row esq');l.append(btn(plural(n,'chamado','chamados')+' desta loja',()=>irPara('chamados',k,'todos'),'link'));a.append(l)}
     const r=el('div',null,'row');
     if(apagar===i.id)r.append(el('span','Apagar de vez?'),btn('Não',()=>{apagar=null;render()}),btn('Sim, apagar',async()=>{apagar=null;try{await gravar(l=>l.filter(x=>x.id!==i.id),'Apaga registro');render()}catch(e){$('status').textContent='Não consegui apagar. '+e.message}},'del'));
     else r.append(btn('Apagar',()=>{apagar=i.id;render()},'del'),btn('Editar',()=>abrir(i)));
     a.append(r);return a}));
 }
+function renderChamados(termos){
+  if(chamados===null){$('status').textContent=erroCh||(cfg?'Carregando...':'Toque em "Configurar" para conectar.');$('lista').replaceChildren();return}
+  const pPorLoja=contar(itens,i=>chave(i.loja));
+  const vis=chamados.filter(c=>(!loja||chave(c.cliente)===loja)
+      &&(filtro==='todos'||(filtro==='aberto'?c.status!=='FINALIZADO':c.status==='FINALIZADO'))
+      &&termos.every(t=>norm([c.numero,c.titulo,c.contato,c.cliente,c.observacoes,STATUS[c.status]].join(' ')).includes(t)))
+    .sort((a,b)=>((a.status in ORDEM?ORDEM[a.status]:3)-(b.status in ORDEM?ORDEM[b.status]:3))||String(b.numero).localeCompare(String(a.numero)));
+  const enviado=gerado?' · enviado pelo computador em '+quando(gerado):'';
+  $('status').textContent=(!chamados.length?'Nenhum chamado ainda.':vis.length?plural(vis.length,'chamado','chamados'):'Nada encontrado.')+enviado;
+  $('lista').replaceChildren(...vis.map(c=>{
+    const a=el('article',null,c.status==='FINALIZADO'?'fin':'');
+    const topo=el('div',null,'meta');topo.append(el('span',(c.numero||'')+' · '),el('span',STATUS[c.status]||c.status,'st st-'+c.status));
+    a.append(topo,el('div',c.titulo||'(sem título)','q'),el('div',[c.cliente,c.contato].filter(Boolean).join(' · ')||'Sem cliente','meta'));
+    if(c.observacoes)a.append(el('p',c.observacoes,'obs'));
+    const datas=[['Requisição',c.data_req],['1ª resposta',c.data_ini],['Fim',c.data_fim]].filter(d=>d[1]).map(d=>d[0]+' '+quando(d[1]));
+    if(c.prioridade!=null&&c.prioridade!=='')datas.push('Prioridade '+c.prioridade);
+    if(datas.length){const d=el('div',datas.join(' · '),'meta');d.style.marginTop='6px';a.append(d)}
+    const k=chave(c.cliente),n=c.cliente?pPorLoja.get(k)||0:0;
+    if(n){const l=el('div',null,'row esq');l.append(btn(plural(n,'pergunta','perguntas')+' desta loja',()=>irPara('perguntas',k),'link'));a.append(l)}
+    return a}));
+}
 function abrir(i){edit=i||null;$('ftit').textContent=i?'Editar registro':'Novo registro';$('erro').textContent='';
-  $('loja').value=i?i.loja:(lojas().find(l=>norm(l)===loja)||'');$('perg').value=i?i.pergunta:'';$('resp').value=i?i.resposta:'';$('form').hidden=false}
+  const atual=lojas().find(([k])=>k===loja);
+  $('loja').value=i?i.loja:(atual?atual[1]:'');$('perg').value=i?i.pergunta:'';$('resp').value=i?i.resposta:'';$('form').hidden=false}
 $('novo').onclick=()=>abrir();
 $('cancela').onclick=()=>$('form').hidden=true;
 $('busca').oninput=render;
+$('aba-perguntas').onclick=()=>irPara('perguntas');
+$('aba-chamados').onclick=()=>irPara('chamados');
+$('filtros').querySelectorAll('button').forEach(b=>b.onclick=()=>{filtro=b.dataset.f;render()});
 $('form').querySelector('form').onsubmit=async e=>{
   e.preventDefault();
   let l=$('loja').value.trim();const p=$('perg').value.trim();
   if(!l||!p){$('erro').textContent='Preencha loja e pergunta.';return}
-  l=lojas().find(x=>norm(x)===norm(l))||l;
+  const igual=lojas().find(([k])=>k===chave(l));if(igual)l=igual[1];
   $('salva').disabled=true;
   try{const r={id:edit?edit.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),loja:l,pergunta:p,resposta:$('resp').value.trim(),criado:edit?edit.criado:Date.now()};
     await gravar(a=>[...a.filter(x=>x.id!==r.id),r],edit?'Edita registro':'Novo registro');$('form').hidden=true;render()}
@@ -89,9 +154,9 @@ $('form').querySelector('form').onsubmit=async e=>{
 };
 const CHAVE='suporte-cfg';
 let cfg=null;try{cfg=JSON.parse(localStorage.getItem(CHAVE))}catch(e){}
-async function api(c,path,opt={}){
+async function api(c,path,opt={},aceita='application/vnd.github+json'){
   let r;
-  try{r=await fetch('https://api.github.com/repos/'+c.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'}})}
+  try{r=await fetch('https://api.github.com/repos/'+c.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+c.token,Accept:aceita}})}
   catch(e){throw new Error('Sem conexão.')}
   return r;
 }
@@ -108,6 +173,15 @@ async function ler(c){
   if(!Array.isArray(lista))throw new Error('dados.json está em formato inesperado.');
   return{lista,sha:j.sha};
 }
+// Os chamados vêm do CRM do computador (crm/online.py); aqui só se lê, nunca se grava.
+async function lerChamados(c){
+  const r=await api(c,'/contents/chamados.json',{},'application/vnd.github.raw+json');
+  if(r.status===404)return null;
+  if(!r.ok)throw falha(r);
+  const j=JSON.parse((await r.text())||'{}');
+  if(!j||!Array.isArray(j.chamados))throw new Error('chamados.json está em formato inesperado.');
+  return j;
+}
 // relê antes de gravar, para não apagar o que foi salvo em outro aparelho
 async function gravar(muda,msg){
   for(let n=0;n<3;n++){
@@ -122,8 +196,15 @@ function telaCfg(msg){$('repo').value=cfg?cfg.repo:'';$('token').value=cfg?cfg.t
 async function carregar(){
   if(!cfg){$('status').textContent='Toque em "Configurar" para conectar.';telaCfg();return}
   $('status').textContent='Carregando...';
-  try{itens=(await ler(cfg)).lista;$('novo').disabled=false;render()}
-  catch(e){$('status').textContent=e.message;if(e.status===401)telaCfg(e.message)}
+  const [p,ch]=await Promise.allSettled([ler(cfg),lerChamados(cfg)]);
+  if(ch.status==='fulfilled'){
+    if(ch.value){chamados=ch.value.chamados;gerado=ch.value.gerado||'';erroCh=''}
+    else{chamados=null;gerado='';erroCh='O CRM do computador ainda não enviou os chamados.'}
+  }else{chamados=null;erroCh='Não consegui ler os chamados. '+ch.reason.message}
+  if(p.status==='fulfilled'){itens=p.value.lista;erroP='';$('novo').disabled=false}
+  else{erroP=p.reason.message}
+  render();
+  if(p.status==='rejected'&&p.reason.status===401)telaCfg(p.reason.message);
 }
 $('config').onclick=()=>telaCfg();
 $('fecha').onclick=()=>$('cfg').hidden=true;
@@ -141,5 +222,6 @@ $('fcfg').onsubmit=async e=>{
     $('cfg').hidden=true;carregar();
   }catch(x){$('ecfg').textContent=x.message}
 };
+render();
 carregar();
 </script></body></html>
