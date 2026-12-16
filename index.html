@@ -16,15 +16,25 @@ button.pri{background:var(--acc);border-color:var(--acc);color:var(--on);font-we
 button:disabled{opacity:.5}
 #abas{display:flex;gap:8px;margin:0 0 10px}#abas button{flex:1;font-weight:600}
 #abas button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
-/* Lojas: uma linha que rola de lado, sem barra; a borda some em degradê onde há mais */
-#chips{position:relative;display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none;overscroll-behavior-x:contain}
-#chips::-webkit-scrollbar{display:none}
-#chips.dir{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent)}
-#chips.esq{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 48px),transparent)}
-#chips.esq.dir{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
-#chips button{flex:none;white-space:nowrap;border-radius:99px;min-height:36px;padding:6px 14px;font-size:15px}
-#chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
-@media (hover:hover){#chips button:not([aria-pressed=true]):hover,#filtros button:not([aria-pressed=true]):hover{border-color:var(--mute);color:var(--ink)}}
+/* Loja: um campo que abre a escolha com busca; serve para 5 ou 5.000 lojas */
+#filtroLoja{display:flex;gap:8px;margin:10px 0}
+#escolheLoja{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;min-height:44px;padding:9px 12px}
+#escolheLoja .rot{color:var(--mute);font-size:14px}
+#lojaAtual{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#escolheLoja .seta{color:var(--mute);font-size:13px}
+#limpaLoja{min-width:44px;padding:0;font-size:22px;line-height:1;color:var(--mute)}#limpaLoja[hidden]{display:none}
+#telaLojas{padding:0}
+#telaLojas .topo{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px}
+#telaLojas .dentro{max-width:640px;margin:0 auto;display:flex;gap:8px}#telaLojas .dentro input{flex:1;min-width:0}
+#listaLojas{max-width:640px;margin:0 auto;padding:2px 14px 32px}
+#listaLojas h2{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:16px 4px 4px}
+#listaLojas button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 4px;min-height:52px}
+#listaLojas button[aria-selected=true] .nome{color:var(--acc)}
+#listaLojas button[aria-selected=true] .nome::after{content:" ✓"}
+#listaLojas .nome{display:block;font-weight:600;overflow-wrap:anywhere}
+#listaLojas .conta{display:block;font-size:13px;color:var(--mute)}
+#listaLojas .vazio{color:var(--mute);font-size:14px;padding:14px 4px}
+@media (hover:hover){#listaLojas button:hover{background:var(--card)}#filtros button:not([aria-pressed=true]):hover{color:var(--ink)}}
 /* Situação: um controle só, com três opções */
 #filtros{display:flex;gap:2px;padding:3px;margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 #filtros[hidden]{display:none}
@@ -48,13 +58,17 @@ button.link{border:0;background:none;color:var(--acc);padding:4px 0;min-height:3
 <h1>CRM</h1>
 <div id="abas" role="tablist"><button type="button" role="tab" id="aba-perguntas">Perguntas</button><button type="button" role="tab" id="aba-chamados">Chamados</button></div>
 <input id="busca" type="search" placeholder="Buscar em tudo..." aria-label="Buscar">
-<div id="chips"></div>
+<div id="filtroLoja"><button type="button" id="escolheLoja" aria-haspopup="dialog"><span class="rot">Loja</span><span id="lojaAtual">Todas</span><span class="seta" aria-hidden="true">▼</span></button><button type="button" id="limpaLoja" aria-label="Mostrar todas as lojas" title="Todas as lojas" hidden>×</button></div>
 <div id="filtros" hidden><button type="button" data-f="aberto">Em aberto</button><button type="button" data-f="finalizado">Finalizados</button><button type="button" data-f="todos">Todos</button></div>
 <div id="status">Carregando...</div>
 <div id="lista"></div>
 <div class="row"><button type="button" id="atualiza">Atualizar</button><button type="button" id="config">Configurar</button></div>
 </main>
 <button id="novo" class="pri" disabled>+ Novo</button>
+<div id="telaLojas" class="tela" hidden role="dialog" aria-modal="true" aria-label="Escolher loja">
+<div class="topo"><div class="dentro"><input id="buscaLoja" type="search" placeholder="Buscar loja..." aria-label="Buscar loja" autocomplete="off" autocapitalize="off"><button type="button" id="fechaLojas">Fechar</button></div></div>
+<div id="listaLojas" role="listbox" aria-label="Lojas"></div>
+</div>
 <div id="form" class="tela" hidden><form>
 <h1 id="ftit">Novo registro</h1>
 <label for="loja">Loja</label><input id="loja" list="lojas" required maxlength="80" autocomplete="off"><datalist id="lojas"></datalist>
@@ -88,7 +102,7 @@ try{if(localStorage.getItem('crm-aba')==='chamados')aba='chamados'}catch(e){}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
 function btn(txt,fn,cls){const b=el('button',txt,cls);b.type='button';b.onclick=fn;return b}
 function contar(lista,f){const m=new Map();lista.forEach(x=>{const k=f(x);m.set(k,(m.get(k)||0)+1)});return m}
-function plural(n,um,varios){return n+' '+(n>1?varios:um)}
+function plural(n,um,varios){return n.toLocaleString('pt-BR')+' '+(n>1?varios:um)}
 // Lojas das perguntas e clientes dos chamados, juntos: [chave, nome como aparece].
 function lojas(){
   const m=new Map();
@@ -97,29 +111,59 @@ function lojas(){
   return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt'));
 }
 function irPara(nova,k,f){aba=nova;if(k!=null)loja=k;if(f)filtro=f;apagar=null;try{localStorage.setItem('crm-aba',aba)}catch(e){}render();window.scrollTo(0,0)}
-// A fileira de lojas: a loja escolhida fica à vista e as bordas indicam se há mais
-// para os lados (o degradê do CSS). Rodinha do mouse em cima dela rola de lado.
-function bordasLojas(){const c=$('chips');c.classList.toggle('esq',c.scrollLeft>2);c.classList.toggle('dir',c.scrollLeft+c.clientWidth<c.scrollWidth-2)}
-function mostrarLoja(){
-  const c=$('chips'),b=c.querySelector('[aria-pressed=true]'),folga=48;
-  if(b){if(b.offsetLeft-folga<c.scrollLeft)c.scrollLeft=b.offsetLeft-folga;
-    else if(b.offsetLeft+b.offsetWidth+folga>c.scrollLeft+c.clientWidth)c.scrollLeft=b.offsetLeft+b.offsetWidth+folga-c.clientWidth}
-  bordasLojas();
+// Escolha da loja: uma tela com busca, para achar entre muitas lojas digitando parte do
+// nome (sem acento, como no resto da página). As últimas escolhidas aparecem primeiro.
+const RECENTES='crm-lojas-recentes',LIMITE_LOJAS=200;
+let recentes=[];try{recentes=JSON.parse(localStorage.getItem(RECENTES))||[]}catch(e){}
+function escolherLoja(k){
+  loja=k;
+  if(k){recentes=[k,...recentes.filter(x=>x!==k)].slice(0,5);try{localStorage.setItem(RECENTES,JSON.stringify(recentes))}catch(e){}}
+  $('telaLojas').hidden=true;render();
 }
-$('chips').addEventListener('scroll',bordasLojas,{passive:true});
-window.addEventListener('resize',bordasLojas);
-$('chips').addEventListener('wheel',e=>{
-  const c=$('chips'),d=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:0;
-  if(!d||e.ctrlKey)return;
-  const fim=c.scrollWidth-c.clientWidth;
-  if((d<0&&c.scrollLeft<=0)||(d>0&&c.scrollLeft>=fim-1))return; // na ponta: deixa a página rolar
-  c.scrollLeft+=d*(e.deltaMode===1?32:1);e.preventDefault();
-},{passive:false});
+function abrirLojas(){$('buscaLoja').value='';listarLojas();$('telaLojas').hidden=false;$('telaLojas').scrollTop=0;$('buscaLoja').focus()}
+function fecharLojas(){$('telaLojas').hidden=true;$('escolheLoja').focus()}
+function listarLojas(){
+  const ls=lojas(),texto=$('buscaLoja').value.trim(),q=norm(texto),termos=q.split(/\s+/).filter(Boolean);
+  const nP=contar(itens,i=>chave(i.loja)),nC=contar(chamados||[],c=>chave(c.cliente)),
+    nA=contar((chamados||[]).filter(c=>c.status!=='FINALIZADO'),c=>chave(c.cliente));
+  const opcao=(k,nome,conta)=>{const b=btn(null,()=>escolherLoja(k));b.setAttribute('role','option');
+    b.setAttribute('aria-selected',k===loja);b.append(el('span',nome,'nome'));if(conta)b.append(el('span',conta,'conta'));return b};
+  const item=([k,n])=>{const p=nP.get(k)||0,c=nC.get(k)||0,a=nA.get(k)||0,partes=[];
+    if(p)partes.push(plural(p,'pergunta','perguntas'));
+    if(c)partes.push(plural(c,'chamado','chamados')+(a?' ('+a+' em aberto)':''));
+    return opcao(k,n,partes.join(' · '))};
+  const fora=[];
+  let achadas=ls;
+  if(termos.length){
+    achadas=ls.filter(([,n])=>{const t=norm(n);return termos.every(x=>t.includes(x))});
+    const comeca=([,n])=>norm(n).startsWith(q)?0:1;  // quem começa com o que foi digitado vem antes
+    achadas=achadas.slice().sort((a,b)=>comeca(a)-comeca(b));
+  }else{
+    fora.push(opcao('','Todas as lojas',plural(ls.length,'loja','lojas')));
+    const rec=recentes.map(k=>ls.find(([x])=>x===k)).filter(Boolean);
+    if(rec.length)fora.push(el('h2','Usadas por último'),...rec.map(item));
+    if(ls.length)fora.push(el('h2','Todas, de A a Z'));
+  }
+  const mostradas=achadas.slice(0,LIMITE_LOJAS);
+  fora.push(...mostradas.map(item));
+  if(termos.length&&!achadas.length)fora.push(el('p','Nenhuma loja com "'+texto+'".','vazio'));
+  else if(achadas.length>mostradas.length)fora.push(el('p','Mostrando '+mostradas.length+' de '+achadas.length.toLocaleString('pt-BR')+'. Digite parte do nome para achar a loja.','vazio'));
+  $('listaLojas').replaceChildren(...fora);
+}
+$('escolheLoja').onclick=abrirLojas;
+$('limpaLoja').onclick=()=>escolherLoja('');
+$('fechaLojas').onclick=fecharLojas;
+$('buscaLoja').oninput=listarLojas;
+$('telaLojas').addEventListener('keydown',e=>{if(e.key==='Escape')fecharLojas()});
+$('buscaLoja').addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  e.preventDefault();const b=$('listaLojas').querySelector('button');if(b)b.click();
+});
 function render(){
   const ls=lojas();if(loja&&!ls.some(([k])=>k===loja))loja='';
-  const ch=$('chips'),x=ch.scrollLeft;
-  ch.replaceChildren(...[['','Todas'],...ls].map(([k,n])=>{const b=btn(n,()=>{loja=k;render()});b.setAttribute('aria-pressed',k===loja);return b}));
-  ch.scrollLeft=x;mostrarLoja();
+  const atual=ls.find(([k])=>k===loja);
+  $('lojaAtual').textContent=atual?atual[1]:'Todas';$('limpaLoja').hidden=!atual;
+  if(!$('telaLojas').hidden)listarLojas();
   $('lojas').replaceChildren(...ls.map(([,n])=>{const o=el('option');o.value=n;return o}));
   $('aba-perguntas').setAttribute('aria-selected',aba==='perguntas');$('aba-chamados').setAttribute('aria-selected',aba==='chamados');
   $('novo').hidden=aba!=='perguntas';$('filtros').hidden=aba!=='chamados';
